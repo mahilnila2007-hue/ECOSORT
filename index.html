@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EcoSort AI — Smart Waste Identifier &amp; Automated 3-Bin Controller</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <!-- TensorFlow.js & MobileNet for client-side waste image identification -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+  <!-- Optional Teachable Machine support if user supplies custom model URL -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js"></script>
+  <script defer src="waste-map.js"></script>
+  <script defer src="hardware.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M7 19H4.815a1.83 1.83 0 0 1-1.57-.881 1.785 1.785 0 0 1-.004-1.784L7.196 9.5" />
+            <path d="M11 19h8.203a1.83 1.83 0 0 0 1.556-.89 1.784 1.784 0 0 0 0-1.775l-1.226-2.12" />
+            <path d="m14 16-3 3 3 3" />
+            <path d="M8.293 13.596 7.196 9.5 3.1 10.598" />
+            <path d="m9.344 5.811 1.093-1.892A1.83 1.83 0 0 1 11.985 3a1.784 1.784 0 0 1 1.546.888l3.943 6.843" />
+            <path d="m13.378 9.633 4.096 1.098 1.097-4.096" />
+          </svg>
+        </div>
+        <div>
+          <h1>EcoSort AI</h1>
+          <p class="subtitle">Waste Image Identifier &amp; Automated 3-Bin Hardware Controller</p>
+        </div>
+      </div>
+
+      <div class="topbar-status">
+        <div class="status-pill" id="aiStatusPill" title="Vision Model Status">
+          <span class="dot dot-loading"></span>
+          <span id="aiStatusText">Loading AI Vision...</span>
+        </div>
+        <div class="status-pill" id="hwStatusPill" title="Hardware Connection Status">
+          <span class="dot dot-sim"></span>
+          <span id="hwStatusText">Hardware: Simulator</span>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="openSettingsBtn" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Settings &amp; Model
+        </button>
+        <button class="btn btn-ghost btn-sm" id="openCodeBtn" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          Hardware Code
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Dashboard Grid -->
+    <main class="dashboard-grid">
+      <!-- Left Column: Image / Camera Identifier -->
+      <section class="panel scanner-panel">
+        <div class="panel-header">
+          <div>
+            <h2>1. Waste Image Identifier</h2>
+            <p>Upload a waste photo or use live camera to classify &amp; sort</p>
+          </div>
+          <div class="mode-tabs" role="tablist" aria-label="Input source">
+            <button class="tab-btn active" id="tabUpload" type="button" role="tab" aria-selected="true">Upload Image</button>
+            <button class="tab-btn" id="tabCamera" type="button" role="tab" aria-selected="false">Live Camera</button>
+          </div>
+        </div>
+
+        <!-- Upload / Preview / Camera Stage -->
+        <div class="vision-stage" id="visionStage">
+          <!-- Upload Dropzone -->
+          <div class="dropzone" id="dropzone">
+            <input type="file" id="fileInput" accept="image/*" hidden />
+            <div class="dropzone-content" id="dropzonePlaceholder">
+              <div class="upload-icon">
+                <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+              </div>
+              <p class="drop-title">Drag &amp; drop waste image here</p>
+              <p class="drop-sub">or <button class="link-btn" id="browseBtn" type="button">browse from your device</button> (JPG, PNG, WebP)</p>
+            </div>
+            <img id="previewImage" class="preview-media hidden" alt="Selected waste item preview" />
+          </div>
+
+          <!-- Webcam Live Stage -->
+          <div class="camera-box hidden" id="cameraBox">
+            <video id="webcamVideo" autoplay playsinline muted></video>
+            <canvas id="captureCanvas" class="hidden"></canvas>
+            <div class="camera-overlay">
+              <span class="scan-reticle"></span>
+            </div>
+            <div class="camera-empty" id="cameraPlaceholder">
+              <p>Camera is paused. Click <strong>Start Camera</strong> below to scan waste in real time.</p>
+            </div>
+          </div>
+
+          <!-- Scanning Laser Overlay -->
+          <div class="scan-line hidden" id="scanLine"></div>
+        </div>
+
+        <!-- Action Controls -->
+        <div class="scanner-controls">
+          <div class="left-actions" id="uploadActions">
+            <button class="btn btn-primary" id="identifyBtn" type="button" disabled>
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              Identify Waste
+            </button>
+            <button class="btn btn-outline" id="clearImageBtn" type="button" disabled>Clear</button>
+          </div>
+
+          <div class="left-actions hidden" id="cameraActions">
+            <button class="btn btn-primary" id="startCameraBtn" type="button">Start Camera</button>
+            <button class="btn btn-accent hidden" id="captureIdentifyBtn" type="button">Capture &amp; Sort</button>
+            <label class="toggle-chip hidden" id="autoScanToggleWrap">
+              <input type="checkbox" id="autoScanCheckbox" />
+              <span>Auto-Scan (every 3s)</span>
+            </label>
+            <button class="btn btn-outline hidden" id="stopCameraBtn" type="button">Stop</button>
+          </div>
+
+          <label class="toggle-chip" title="Automatically command hardware dustbin as soon as waste is identified">
+            <input type="checkbox" id="autoDispatchCheckbox" checked />
+            <span>Auto-Sort Hardware</span>
+          </label>
+        </div>
+
+        <!-- Classification Result Card -->
+        <div class="result-card idle" id="resultCard">
+          <div class="result-top">
+            <div>
+              <span class="result-eyebrow">CLASSIFICATION RESULT</span>
+              <h3 class="result-title" id="resultCategory">Waiting for waste image...</h3>
+              <p class="result-detected" id="resultDetected">Upload an image or use the live camera to identify waste.</p>
+            </div>
+            <div class="result-badge" id="resultBadge">—</div>
+          </div>
+
+          <!-- Confidence Breakdown Bars -->
+          <div class="confidence-grid">
+            <div class="conf-row">
+              <div class="conf-label">
+                <span class="cat-dot bio"></span> Biodegradable
+              </div>
+              <div class="conf-bar-track"><div class="conf-bar bio" id="barBio" style="width: 0%"></div></div>
+              <span class="conf-pct" id="pctBio">0%</span>
+            </div>
+            <div class="conf-row">
+              <div class="conf-label">
+                <span class="cat-dot nonbio"></span> Non-Biodegradable
+              </div>
+              <div class="conf-bar-track"><div class="conf-bar nonbio" id="barNonBio" style="width: 0%"></div></div>
+              <span class="conf-pct" id="pctNonBio">0%</span>
+            </div>
+            <div class="conf-row">
+              <div class="conf-label">
+                <span class="cat-dot metal"></span> Metal
+              </div>
+              <div class="conf-bar-track"><div class="conf-bar metal" id="barMetal" style="width: 0%"></div></div>
+              <span class="conf-pct" id="pctMetal">0%</span>
+            </div>
+          </div>
+
+          <div class="result-footer">
+            <span class="dispatch-note" id="dispatchNote">Ready to send sorting signal to dustbin hardware.</span>
+            <button class="btn btn-sm btn-primary hidden" id="manualDispatchBtn" type="button">Send to Bin Now</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Automated 3-Bin Hardware & Telemetry -->
+      <section class="panel hardware-panel">
+        <div class="panel-header">
+          <div>
+            <h2>2. Automated 3-Bin Hardware</h2>
+            <p>Connect your Arduino / ESP32 collector via USB Serial or Wi-Fi</p>
+          </div>
+          <div class="hw-connect-group">
+            <button class="btn btn-sm btn-primary" id="connectSerialBtn" type="button">
+              Connect USB Serial
+            </button>
+            <button class="btn btn-sm btn-outline" id="connectWifiBtn" type="button">
+              Wi-Fi Bridge
+            </button>
+            <button class="btn btn-sm btn-danger hidden" id="disconnectHwBtn" type="button">
+              Disconnect
+            </button>
+          </div>
+        </div>
+
+        <!-- Animated 3-Bin Smart Collector Visualizer -->
+        <div class="bins-stage">
+          <!-- Biodegradable Bin -->
+          <div class="bin-unit bio" id="binBio" data-bin="bio">
+            <div class="bin-lid">
+              <div class="lid-flap"></div>
+              <span class="servo-tag">CMD: BIO</span>
+            </div>
+            <div class="bin-body">
+              <div class="bin-fill" id="fillBio" style="height: 15%"></div>
+              <div class="bin-info">
+                <span class="bin-icon" aria-hidden="true">🌿</span>
+                <h4>Biodegradable</h4>
+                <p class="bin-sub">Organic, Food, Paper</p>
+                <div class="bin-stats">
+                  <span id="countBio">0 items</span>
+                  <span id="levelBio">15%</span>
+                </div>
+              </div>
+            </div>
+            <button class="bin-trigger-btn" data-trigger="bio" type="button">Test Open &amp; Drop</button>
+          </div>
+
+          <!-- Non-Biodegradable Bin -->
+          <div class="bin-unit nonbio" id="binNonBio" data-bin="nonbio">
+            <div class="bin-lid">
+              <div class="lid-flap"></div>
+              <span class="servo-tag">CMD: NONBIO</span>
+            </div>
+            <div class="bin-body">
+              <div class="bin-fill" id="fillNonBio" style="height: 20%"></div>
+              <div class="bin-info">
+                <span class="bin-icon" aria-hidden="true">🧴</span>
+                <h4>Non-Biodegradable</h4>
+                <p class="bin-sub">Plastic, Glass, Polythene</p>
+                <div class="bin-stats">
+                  <span id="countNonBio">0 items</span>
+                  <span id="levelNonBio">20%</span>
+                </div>
+              </div>
+            </div>
+            <button class="bin-trigger-btn" data-trigger="nonbio" type="button">Test Open &amp; Drop</button>
+          </div>
+
+          <!-- Metal Bin -->
+          <div class="bin-unit metal" id="binMetal" data-bin="metal">
+            <div class="bin-lid">
+              <div class="lid-flap"></div>
+              <span class="servo-tag">CMD: METAL</span>
+            </div>
+            <div class="bin-body">
+              <div class="bin-fill" id="fillMetal" style="height: 10%"></div>
+              <div class="bin-info">
+                <span class="bin-icon" aria-hidden="true">🔩</span>
+                <h4>Metal</h4>
+                <p class="bin-sub">Cans, Tin, Steel, Scrap</p>
+                <div class="bin-stats">
+                  <span id="countMetal">0 items</span>
+                  <span id="levelMetal">10%</span>
+                </div>
+              </div>
+            </div>
+            <button class="bin-trigger-btn" data-trigger="metal" type="button">Test Open &amp; Drop</button>
+          </div>
+        </div>
+
+        <!-- Hardware Collector Mechanism Status Strip -->
+        <div class="mechanism-strip">
+          <div class="mech-item">
+            <span class="mech-label">Collector Chute State</span>
+            <strong class="mech-value" id="chuteState">IDLE (Center)</strong>
+          </div>
+          <div class="mech-item">
+            <span class="mech-label">Last Dispatched Command</span>
+            <code class="mech-code" id="lastCmd">—</code>
+          </div>
+          <div class="mech-item">
+            <button class="btn btn-ghost btn-xs" id="resetBinsBtn" type="button">Empty / Reset Bins</button>
+          </div>
+        </div>
+
+        <!-- Hardware Serial / Communication Log -->
+        <div class="console-box">
+          <div class="console-header">
+            <span>Hardware Communication Log (TX / RX)</span>
+            <button class="link-btn" id="clearLogBtn" type="button">Clear Log</button>
+          </div>
+          <div class="console-output" id="consoleOutput" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- Bottom Full-Width: Sorting History -->
+      <section class="panel history-panel">
+        <div class="panel-header">
+          <div>
+            <h2>3. Waste Sorting Log</h2>
+            <p>Recent items identified and routed to dustbins</p>
+          </div>
+          <button class="btn btn-outline btn-sm" id="clearHistoryBtn" type="button">Clear History</button>
+        </div>
+        <div class="history-list" id="historyList">
+          <p class="empty-history">No waste items scanned yet.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings & Custom Model Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="settingsModalTitle">Hardware &amp; AI Model Settings</h3>
+        <button class="close-btn" data-close="settingsModal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="baudRateSelect">USB Serial Baud Rate</label>
+          <select id="baudRateSelect">
+            <option value="9600" selected>9600 bps (Arduino Uno / Nano default)</option>
+            <option value="115200">115200 bps (ESP32 / ESP8266 default)</option>
+            <option value="57600">57600 bps</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="wifiEndpointInput">Wi-Fi / HTTP Bridge URL (for ESP32/NodeMCU)</label>
+          <input type="text" id="wifiEndpointInput" value="http://192.168.4.1/sort" placeholder="http://192.168.4.1/sort" />
+          <small>Sends GET/POST like <code>?bin=BIO</code>, <code>?bin=NONBIO</code>, or <code>?bin=METAL</code> (or JSON over <code>ws://</code>).</small>
+        </div>
+
+        <div class="form-group">
+          <label>Serial Command Mapping</label>
+          <div class="cmd-map-grid">
+            <div>
+              <span>Biodegradable</span>
+              <input type="text" id="cmdBioInput" value="BIO" />
+            </div>
+            <div>
+              <span>Non-Biodegradable</span>
+              <input type="text" id="cmdNonBioInput" value="NONBIO" />
+            </div>
+            <div>
+              <span>Metal</span>
+              <input type="text" id="cmdMetalInput" value="METAL" />
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="tmModelUrlInput">Optional Teachable Machine Model URL</label>
+          <div class="inline-input">
+            <input type="text" id="tmModelUrlInput" placeholder="https://teachablemachine.withgoogle.com/models/YOUR_ID/" />
+            <button class="btn btn-primary btn-sm" id="loadTmModelBtn" type="button">Load Model</button>
+          </div>
+          <small>If you trained a custom 3-class model (Biodegradable, Non-Biodegradable, Metal), paste its link here. Otherwise built-in MobileNet AI is used automatically.</small>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" id="saveSettingsBtn" type="button">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Arduino / ESP32 Hardware Code Modal -->
+  <div class="modal-backdrop hidden" id="codeModal" role="dialog" aria-modal="true" aria-labelledby="codeModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="codeModalTitle">Arduino / ESP32 Hardware Firmware Example</h3>
+        <button class="close-btn" data-close="codeModal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          Upload this sketch (also saved as <code>arduino_smart_bin.ino</code> in your project folder) to your Arduino/ESP32 so it receives <code>BIO</code>, <code>NONBIO</code>, or <code>METAL</code> over USB Serial and moves your sorting chute &amp; bin lid servos automatically.
+        </p>
+        <pre class="code-block" id="arduinoCodePreview"></pre>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="copyCodeBtn" type="button">Copy Code</button>
+        <button class="btn btn-primary" data-close="codeModal" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
